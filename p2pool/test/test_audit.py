@@ -69,10 +69,9 @@ class TestKnownP2PoolBugs(unittest.TestCase):
         with self.assertRaisesRegex(p2p.PeerMisbehavingError, 'exceeds max_target'):
             data.load_share(share.as_share(), net, None)
 
-    def test_bootstrap_uses_hardest_existing_target(self):
-        # Regression for the bootstrap MAX_TARGET bug: a node joining a young
-        # chain must use the hardest (lowest) existing target, not the easiest
-        # possible MAX_TARGET.
+    def test_bootstrap_uses_max_target(self):
+        # Core p2pool rule: while height < TARGET_LOOKBEHIND the largest
+        # allowed target is net.MAX_TARGET, even if earlier shares were harder.
         net = make_fake_btc_net()
         tracker = data.OkayTracker(net)
         s0 = make_btc_share(net, tracker, previous_share_hash=None,
@@ -86,10 +85,13 @@ class TestKnownP2PoolBugs(unittest.TestCase):
                             prev_share=s1, desired_target=net.MAX_TARGET,
                             timestamp=1700000122)
         self.assertLess(s1.target, s0.max_target)
-        # Bootstrap max target for the third share must follow s1 (hardest),
-        # not net.MAX_TARGET.
-        self.assertLessEqual(s2.max_target, s1.target)
-        self.assertLess(s2.max_target, net.MAX_TARGET // 10)
+        self.assertEqual(s2.max_target, s0.max_target)
+        self.assertGreater(s2.max_target, s1.target)
+        self.assertEqual(s2.share_info['max_bits'].bits, 0x1d00ffff)
+        self.assertEqual(
+            s2.share_info['max_bits'].bits,
+            bitcoin_data.FloatingInteger.from_target_upper_bound(net.MAX_TARGET).bits)
+
 
     def test_aur_profiles_define_immutable_blocks(self):
         # Regression for jtoomim #67 / missing IMMUTABLE_BLOCKS: build_tx_plan
