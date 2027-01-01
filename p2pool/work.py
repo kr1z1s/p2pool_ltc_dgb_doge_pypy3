@@ -291,8 +291,9 @@ class WorkerBridge(worker_interface.WorkerBridge):
                 block_hash = entry['block_hash']
                 print('Submitting %s (%s) merged block height=%d hash=%064x (pow <= %064x)' % (
                     chainname, sym, height, block_hash, entry['target']))
-                df = deferral.retry('Error submitting merged block: (will retry)', 10, 10)(
-                    proxy.rpc_submitblock)(block_hex)
+                df = helper.retry_rpc_forever(
+                    proxy.rpc_submitblock, (block_hex,),
+                    'Error submitting merged block', 'merged-%d-%064x' % (entry['chain_id'], block_hash))
 
                 def on_ok(result, chainname=chainname, sym=sym, height=height,
                           block_hash=block_hash, user=user, size=len(complete),
