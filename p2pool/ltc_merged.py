@@ -259,7 +259,12 @@ def get_v36_decayed_weights(tracker, prev_hash, chain_len):
     if got is not None:
         return got
     chain = list(tracker.get_chain(prev_hash, chain_len))
-    dp = decay_per(chain_len)
+    # V36 consensus (c2pool / p2pool-merged-v36): the half-life is a fixed
+    # chain parameter, CHAIN_LENGTH // 4 shares (2160 for LTC/DGB-scr).
+    # Do NOT derive it from the current number of available shares: while
+    # the chain has fewer than CHAIN_LENGTH shares, payout weights would
+    # diverge from c2pool and nodes would reject each other's shares.
+    dp = decay_per(tracker.net.CHAIN_LENGTH)
     fp = DECAY_SCALE
     weights = {}
     total = 0

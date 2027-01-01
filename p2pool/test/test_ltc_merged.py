@@ -133,5 +133,27 @@ class LtcMergedTests(unittest.TestCase):
         self.assertIsNone(ltc_merged.verify_merged_coinbase_commitment(sh, None, None))
 
 
+    def test_v36_weights_use_constant_chain_length_decay(self):
+        from types import SimpleNamespace
+
+        class Sh:
+            target = int(bitcoin_data.difficulty_to_target(1.0))
+            share_data = {'donation': 0}
+            new_script = b'\x51'
+
+        class Tracker:
+            net = SimpleNamespace(CHAIN_LENGTH=8640)
+
+            def get_chain(self, prev_hash, n):
+                return [Sh(), Sh()]
+
+        ltc_merged._WEIGHTS_CACHE.clear()
+        w_short = ltc_merged.get_v36_decayed_weights(Tracker(), 'prev-a', 2)[0]
+        w_full = ltc_merged.get_v36_decayed_weights(Tracker(), 'prev-b', 8640)[0]
+        self.assertEqual(w_short, w_full)
+        # The decay step itself must be derived from net.CHAIN_LENGTH.
+        self.assertEqual(ltc_merged.decay_per(8640), 1099158792968)
+
+
 if __name__ == '__main__':
     unittest.main()
