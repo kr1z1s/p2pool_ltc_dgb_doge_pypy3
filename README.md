@@ -157,7 +157,7 @@ pypy3 run_p2pool.py \
 
 - Stratum: `stratum+tcp://YOUR_HOST:5025`
 - c2pool web dashboard/API: `http://YOUR_HOST:5026/static/dashboard.html`.
-- Miner username: `DYourDigiBytePayoutAddress,DYourDogecoinPayoutAddress` (plus optional `.worker`).
+- Miner username: `DYourDigiBytePayoutAddress` receives both DGB and DOGE payouts on the same key, or `DYourDigiBytePayoutAddress,DYourDogecoinPayoutAddress` for separate DGB and DOGE payout addresses. Optional worker suffix: `... .rig1`. Do not use an `S…` DigiByte address without an explicit DOGE address: `S…` is a P2SH/segwit script that Dogecoin Core cannot spend; use `D…` or specify `DGB_ADDRESS,DOGE_ADDRESS`.
 
 Use different `--datadir` and ports for LTC and DGB. Both networks are V36 share chains (`MINIMUM_PROTOCOL_VERSION = 3601`, `P2P_PROTOCOL_VERSION = 3601`).
 

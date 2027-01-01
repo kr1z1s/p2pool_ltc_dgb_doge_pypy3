@@ -517,9 +517,14 @@ class WorkerBridge(worker_interface.WorkerBridge):
                 except Exception:
                     pkh = None
                 if (pkh is not None and
-                        getattr(self.node.net.PARENT, 'SYMBOL', None) == 'LTC' and
                         pkh[1] == getattr(self.node.net.PARENT, 'ADDRESS_P2SH_VERSION', None)):
-                    warning = 'адрес на M: укажите адрес Dogecoin, LTC_ADDRESS,DOGE_ADDRESS'
+                    sym = getattr(self.node.net.PARENT, 'SYMBOL', None) or ''
+                    if sym == 'DGB':
+                        warning = 'адрес на S: укажите адрес Dogecoin, DGB_ADDRESS,DOGE_ADDRESS'
+                    elif sym == 'LTC':
+                        warning = 'адрес на M: укажите адрес Dogecoin, LTC_ADDRESS,DOGE_ADDRESS'
+                    else:
+                        warning = 'адрес на P2SH: укажите адрес Dogecoin, %s_ADDRESS,DOGE_ADDRESS' % (sym.upper() or 'COIN')
                     self.payout_warnings[user] = warning
                     if user not in self._doge_m_warned_users:
                         self._doge_m_warned_users.add(user)
