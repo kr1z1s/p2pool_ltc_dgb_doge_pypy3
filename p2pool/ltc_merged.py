@@ -85,6 +85,15 @@ v36_hash_link_type = pack.ComposedType([
 ])
 
 
+
+def long_payout_address_message(net):
+    sym = getattr(getattr(net, 'PARENT', net), 'SYMBOL', None) or ''
+    if sym.upper() == 'DGB':
+        return 'адрес на 32 байта не помещается в share, нужен D…, S… или короткий dgb1q…'
+    return 'адрес на 32 байта не помещается в share, нужен L…, M… или короткий ltc1q…'
+
+
+
 def _build_types():
     share_info_type = pack.ComposedType([
         ('share_data', pack.ComposedType([

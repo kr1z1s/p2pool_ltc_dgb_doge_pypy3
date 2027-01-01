@@ -669,7 +669,10 @@ def run():
     
     if args.address is not None and args.address != 'dynamic':
         try:
-            _ = bitcoin_data.address_to_pubkey_hash(args.address, net.PARENT)
+            _addr_ret = bitcoin_data.address_to_pubkey_hash(args.address, net.PARENT)
+            if getattr(net, 'LTC_V36_MERGED', False) and _addr_ret[2] not in (-1, 0):
+                from p2pool import ltc_merged
+                parser.error('error parsing address: ' + ltc_merged.long_payout_address_message(net))
             args.pubkey_hash = True
         except Exception as e:
             parser.error('error parsing address: ' + repr(e))

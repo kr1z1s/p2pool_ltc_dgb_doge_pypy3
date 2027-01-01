@@ -469,6 +469,7 @@ class WorkerBridge(worker_interface.WorkerBridge):
         if random.uniform(0, 100) < self.worker_fee:
             address = self.address
         else:
+            long_addr_error = None
             try:
                 share_type = p2pool_data.get_next_share_type(self.node.tracker, self.node.best_share_var.value, self.node.net)
                 if not getattr(self.node.net.PARENT, 'ECASH_RULES', False):
@@ -478,13 +479,18 @@ class WorkerBridge(worker_interface.WorkerBridge):
                 # token-aware/special address types that pass address_to_pubkey_hash.
                 ret = bitcoin_data.address_to_pubkey_hash(user, self.node.net.PARENT)
                 bitcoin_data.address_to_script2(user, self.node.net.PARENT)
+                long_addr_error = None
+                if getattr(self.node.net, 'LTC_V36_MERGED', False) and ret[2] not in (-1, 0):
+                    from p2pool import ltc_merged
+                    long_addr_error = ltc_merged.long_payout_address_message(self.node.net)
+                    raise ValueError(long_addr_error)
                 if share_type.VERSION < 34 and ret[1] != self.node.net.PARENT.ADDRESS_VERSION:
                     print(("not supporting %s yet, share version needs to be 34, but is %s."
                             % (user, share_type.VERSION)))
                     raise ValueError
                 address = user
             except Exception as e:
-                if getattr(self.args, 'address', None) == 'dynamic':
+                if getattr(self.args, 'address', None) == 'dynamic' and long_addr_error is None:
                     pass
                 else:
                     # Never silently redirect an invalid miner address (e.g. bc1p or
