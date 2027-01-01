@@ -13,7 +13,7 @@ from twisted.python import log
 
 import p2pool.bitcoin.getwork as bitcoin_getwork, p2pool.bitcoin.data as bitcoin_data
 from p2pool.bitcoin import helper, script, worker_interface
-from p2pool.util import forest, jsonrpc, variable, deferral, math, pack
+from p2pool.util import forest, jsonrpc, variable, deferral, math, pack, block_spool
 import binascii
 import p2pool, p2pool.data as p2pool_data
 
@@ -181,6 +181,7 @@ class WorkerBridge(worker_interface.WorkerBridge):
                                 label='Dogecoin', target='DOGE'))
         if not entries:
             return
+        recovered_chains = set()
 
         @defer.inlineCallbacks
         def poll(ent):
@@ -189,6 +190,9 @@ class WorkerBridge(worker_interface.WorkerBridge):
             _auth = 'Basic ' + base64.b64encode(
                 userpass.encode('utf-8') if isinstance(userpass, str) else userpass).decode('ascii')
             proxy = jsonrpc.HTTPProxy(url, dict(Authorization=_auth), timeout=30)
+            if (ent.get('target') == 'DOGE' or ent.get('label') == 'Dogecoin') and 98 not in recovered_chains:
+                recovered_chains.add(98)
+                self._recover_merged_pending(98, proxy)
             while self.running:
                 try:
                     template = yield deferral.retry(
@@ -223,6 +227,9 @@ class WorkerBridge(worker_interface.WorkerBridge):
                             prev[:16], target))
                     else:
                         cur.update(entry)
+                    if chainid not in recovered_chains:
+                        recovered_chains.add(chainid)
+                        self._recover_merged_pending(chainid, proxy)
                     yield deferral.sleep(1)
                 except Exception as e:
                     if self.running:
@@ -230,6 +237,40 @@ class WorkerBridge(worker_interface.WorkerBridge):
                     yield deferral.sleep(2)
         for ent in entries:
             poll(ent)
+
+    def _recover_merged_pending(self, chainid, proxy):
+        prefix = 'merged-%d-' % int(chainid)
+        entries = block_spool.list_pending(self.node.net.NAME, kind='rpc')
+        for entry in entries:
+            key = entry.get('key') or ''
+            if not key.startswith(prefix):
+                continue
+            payload = entry.get('payload') or {}
+            args = payload.get('args') or []
+            if not args:
+                print('[MERGED] Warning: pending merged block without args, skipping: %s' %
+                      (entry.get('path'),), file=sys.stderr)
+                continue
+            print('[MERGED] Recovering pending merged block %s height=%s from %s' %
+                  (key, payload.get('height'), entry.get('path')))
+            df = helper.retry_rpc_forever(
+                proxy.rpc_submitblock, args,
+                'Error submitting merged block', key,
+                net_name=self.node.net.NAME,
+                block_height=payload.get('height'),
+                prev_hash=payload.get('prev_hash'),
+                rpc_getblockheader=proxy.rpc_getblockheader,
+                rpc_getblockcount=proxy.rpc_getblockcount,
+                existing_path=entry.get('path'))
+
+            def on_ok(result, key=key):
+                print('[MERGED] Pending merged block %s submit finished: %r' %
+                      (key, result))
+
+            def on_err(err, key=key):
+                log.err(err, 'Error recovering merged block %s' % (key,))
+            df.addCallback(on_ok)
+            df.addErrback(on_err)
 
     def _build_ltc_merged_entries(self, best_share_hash):
         if best_share_hash is None:
@@ -293,9 +334,13 @@ class WorkerBridge(worker_interface.WorkerBridge):
                 block_hash = entry['block_hash']
                 print('Submitting %s (%s) merged block height=%d hash=%064x (pow <= %064x)' % (
                     chainname, sym, height, block_hash, entry['target']))
+                prev_hash = '%064x' % entry['header']['previous_block']
                 df = helper.retry_rpc_forever(
                     proxy.rpc_submitblock, (block_hex,),
-                    'Error submitting merged block', 'merged-%d-%064x' % (entry['chain_id'], block_hash))
+                    'Error submitting merged block', 'merged-%d-%064x' % (entry['chain_id'], block_hash),
+                    net_name=self.node.net.NAME, block_height=height, prev_hash=prev_hash,
+                    rpc_getblockheader=proxy.rpc_getblockheader,
+                    rpc_getblockcount=proxy.rpc_getblockcount)
 
                 def on_ok(result, chainname=chainname, sym=sym, height=height,
                           block_hash=block_hash, user=user, size=len(complete),
@@ -793,7 +838,7 @@ class WorkerBridge(worker_interface.WorkerBridge):
                             print('Warning: block misses the eCash real-time target from the last template (%064x > %064x).' % (pow_hash, rtt_target))
                             print('The RTT loosens over time, so the node may still accept it; otherwise it will be parked.')
                         print()
-                    helper.submit_block(dict(header=header, txs=[new_hexed_gentx] + [tx["data"] if isinstance(tx, dict) and "data" in tx else binascii.hexlify(bitcoin_data.tx_type.pack(tx)).decode() for tx in other_transactions], mweb=mweb), False, self.node)
+                    helper.submit_block(dict(header=header, txs=[new_hexed_gentx] + [tx["data"] if isinstance(tx, dict) and "data" in tx else binascii.hexlify(bitcoin_data.tx_type.pack(tx)).decode() for tx in other_transactions], mweb=mweb), False, self.node, block_height=self.current_work.value['height'])
             except:
                 log.err(None, 'Error while processing potential block:')
             
