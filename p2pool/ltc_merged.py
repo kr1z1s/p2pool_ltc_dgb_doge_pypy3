@@ -621,7 +621,14 @@ def _merged_coinbase_problem(w, info):
 
 
 def _coinbase_may_hold_unmarked(sig):
-    for p in range(0, min(20, max(0, len(sig) - 40)) + 1):
+    # A merged-mining commitment is 40 bytes (32-byte root, 4-byte size,
+    # 4-byte nonce). On a node without merged work (or when merged work
+    # could not be built) the coinbase scriptSig can be shorter than the
+    # commitment, e.g. 12 bytes (height push + /P2Pool/). Never slice past
+    # its end: previously p=0 raised IndexError and rejected our own shares.
+    if len(sig) < 40:
+        return False
+    for p in range(0, min(20, len(sig) - 40) + 1):
         n = (sig[p + 32] | (sig[p + 33] << 8) | (sig[p + 34] << 16)
              | (sig[p + 35] << 24))
         if n != 0 and (n & (n - 1)) == 0 and n <= (1 << 30):

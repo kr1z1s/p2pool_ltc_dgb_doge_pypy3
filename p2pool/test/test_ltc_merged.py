@@ -109,5 +109,29 @@ class LtcMergedTests(unittest.TestCase):
         self.assertEqual(len(b['info']['block_header']), 80)
 
 
+    def test_coinbase_may_hold_unmarked_short_coinbase(self):
+        # A node without merged work (or one where merged block building
+        # failed) has a short coinbase scriptSig: height push + /P2Pool/.
+        # It must not raise IndexError and must not look like an unmarked
+        # 40-byte merged commitment.
+        for short in (b'', b'\x00', b'\x01\x00\x00\x00',
+                      b'\x01\x64/P2Pool/', b'\x01\x00\x00\x00/P2Pool/',
+                      b'x' * 39):
+            self.assertFalse(ltc_merged._coinbase_may_hold_unmarked(short),
+                             'short coinbase len=%d' % len(short))
+        # Exactly 40 bytes with a power-of-two size at offset 32 is the
+        # shape of a merged commitment.
+        valid = b'\x00' * 32 + (1).to_bytes(4, 'little') + b'\x00' * 4
+        self.assertTrue(ltc_merged._coinbase_may_hold_unmarked(valid))
+        # Direct caller path: V36 share with no merged_coinbase_info and a
+        # short coinbase must validate without IndexError.
+        class _Share:
+            VERSION = ltc_merged.VERSION_V3601
+        sh = _Share()
+        sh.share_info = {'merged_coinbase_info': []}
+        sh.share_data = {'coinbase': b'\x01\x64/P2Pool/'}
+        self.assertIsNone(ltc_merged.verify_merged_coinbase_commitment(sh, None, None))
+
+
 if __name__ == '__main__':
     unittest.main()
