@@ -67,6 +67,8 @@ class WorkerBridge(worker_interface.WorkerBridge):
         self.address_throttle = 0
         self.share_rate = share_rate
         self._merged_by_user = {}
+        self.payout_warnings = {}
+        self._doge_m_warned_users = set()
         self._ltc_merged_block_cache = {}
         self.recent_merged_blocks = []
         
@@ -394,6 +396,7 @@ class WorkerBridge(worker_interface.WorkerBridge):
             worker = user.split('.')[1]
             user = user.split('.')[0]
 
+        login_address = user
         desired_pseudoshare_target = None
         desired_share_target = None
         for symbol, parameter in zip(contents2[::2], contents2[1::2]):
@@ -463,8 +466,26 @@ class WorkerBridge(worker_interface.WorkerBridge):
                     print('[MERGED] invalid DOGE payout address %r for %r; auto-converting parent key' % (
                         merged_addr, user))
             self._merged_by_user[user] = maddrs
+            if not maddrs:
+                try:
+                    pkh = bitcoin_data.address_to_pubkey_hash(login_address, self.node.net.PARENT)
+                except Exception:
+                    pkh = None
+                if (pkh is not None and
+                        getattr(self.node.net.PARENT, 'SYMBOL', None) == 'LTC' and
+                        pkh[1] == getattr(self.node.net.PARENT, 'ADDRESS_P2SH_VERSION', None)):
+                    warning = 'адрес на M: укажите адрес Dogecoin, LTC_ADDRESS,DOGE_ADDRESS'
+                    self.payout_warnings[user] = warning
+                    if user not in self._doge_m_warned_users:
+                        self._doge_m_warned_users.add(user)
+                        print('[MERGED] WARNING: %s (%s)' % (warning, user))
+            else:
+                self.payout_warnings.pop(user, None)
         return (user, address, desired_share_target, desired_pseudoshare_target)
     
+    def get_payout_warnings(self):
+        return [dict(worker=u, warning=w) for u, w in sorted(self.payout_warnings.items())]
+
     def preprocess_request(self, user, miner_version=None):
         if (self.node.p2p_node is None or len(self.node.p2p_node.peers) == 0) and self.node.net.PERSIST:
             raise jsonrpc.Error_for_code(-12345)('p2pool is not connected to any peers')

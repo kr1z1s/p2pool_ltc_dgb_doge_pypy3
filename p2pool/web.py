@@ -52,6 +52,13 @@ def _atomic_write(filename, data):
 def get_web_root(wb, datadir_path, bitcoind_getinfo_var, stop_event=variable.Event(), static_dir=None):
     node = wb.node
     start_time = time.time()
+
+    def get_payout_warnings():
+        try:
+            fn = getattr(wb, 'get_payout_warnings', None)
+            return fn() if fn is not None else []
+        except Exception:
+            return []
     
     web_root = resource.Resource()
     
@@ -197,7 +204,7 @@ def get_web_root(wb, datadir_path, bitcoind_getinfo_var, stop_event=variable.Eve
             node_role_basis='stratum_listener',
             notices=[],
             workers_silent=[],
-            workers_payout_warnings=[],
+            workers_payout_warnings=get_payout_warnings(),
             pplns_window=dict(share_count=_pplns_n, seconds=_pplns_sec),
             stratum_sessions=len(_sessions),
             node_shares=0,
@@ -331,7 +338,7 @@ def get_web_root(wb, datadir_path, bitcoind_getinfo_var, stop_event=variable.Eve
             node_role_basis='stratum_listener',
             notices=[],
             workers_silent=[],
-            workers_payout_warnings=[],
+            workers_payout_warnings=get_payout_warnings(),
             pplns_window=dict(share_count=int(node.net.REAL_CHAIN_LENGTH), seconds=int(node.net.REAL_CHAIN_LENGTH*node.net.SHARE_PERIOD)),
             stratum_sessions=len(_sessions),
             node_shares=my_share_count,

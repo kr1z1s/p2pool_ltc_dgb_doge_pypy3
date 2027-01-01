@@ -139,7 +139,7 @@ pypy3 run_p2pool.py \
 
 - Stratum: `stratum+tcp://YOUR_HOST:9327`
 - c2pool web dashboard/API: `http://YOUR_HOST:9328/static/dashboard.html` (JSON also `/local_stats`, `/global_stats`, `/peer_list`, `/merged_stats`, `/miner_payouts`).
-- Miner username: `LYourLitecoinPayoutAddress` (LTC only) or `LYourLitecoinPayoutAddress,DYourDogecoinPayoutAddress` (LTC + DOGE). Optional worker suffix: `... .rig1`.
+- Miner username: `LYourLitecoinPayoutAddress` receives both LTC and DOGE payouts on the same key, or `LYourLitecoinPayoutAddress,DYourDogecoinPayoutAddress` for separate LTC and DOGE payout addresses. Optional worker suffix: `... .rig1`. Do not use an `M…` Litecoin address without an explicit DOGE address: `M…` is a P2SH/segwit script that Dogecoin Core cannot spend; use `L…`/`ltc1q…` or specify `LTC_ADDRESS,DOGE_ADDRESS`.
 
 ## Running DigiByte scrypt pool
 
