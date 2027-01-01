@@ -346,7 +346,7 @@ class WorkerBridge(worker_interface.WorkerBridge):
                           block_hash=block_hash, user=user, size=len(complete),
                           ntx=len(txs), entry=entry, aux_work=aux_work):
                     if result is None or result is True or result in (
-                            'duplicate', 'duplicate-invalid', 'inconclusive'):
+                            'duplicate', 'duplicate-inconclusive', 'inconclusive'):
                         print('### MERGED BLOCK FOUND! %s (%s) height=%d hash=%064x miner=%s txs=%d size=%d ###' % (
                             chainname, sym, height, block_hash, user, ntx, size))
                         rec = dict(ts=time.time(), hash='%064x' % block_hash,
