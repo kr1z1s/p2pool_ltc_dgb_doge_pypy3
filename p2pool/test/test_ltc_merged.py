@@ -155,5 +155,76 @@ class LtcMergedTests(unittest.TestCase):
         self.assertEqual(ltc_merged.decay_per(8640), 1099158792968)
 
 
+    def test_v3601_single_aux_root_check_on_short_chain(self):
+        from types import SimpleNamespace
+
+        class Net:
+            REAL_CHAIN_LENGTH = 8640
+            CHAIN_LENGTH = 8640
+
+        class Tracker:
+            items = {}
+            net = Net()
+
+            def get_height(self, h):
+                return 0
+
+        hdr = bytearray(80)
+        hdr[0:4] = (0x620004).to_bytes(4, 'little')
+        root = bitcoin_data.hash256(bytes(hdr))
+
+        def make_share(version, root_val, header_bytes=None):
+            hb = bytes(hdr) if header_bytes is None else header_bytes
+            cb = (b'\x01\x64/P2Pool v36/' + b'\xfa\xbe\x6d\x6d'
+                  + pack.IntType(256, 'big').pack(root_val)
+                  + pack.IntType(32).pack(1) + pack.IntType(32).pack(0))
+            return SimpleNamespace(
+                VERSION=version,
+                share_info={'merged_coinbase_info': [{'chain_id': 98, 'block_header': hb}]},
+                share_data={'coinbase': cb, 'previous_share_hash': None})
+
+        # Valid single-chain root passes even without chain history.
+        self.assertIsNone(ltc_merged.verify_merged_coinbase_commitment(
+            make_share(3601, root), Tracker(), Net()))
+        # Wrong root must not be skipped just because prev/height is absent.
+        with self.assertRaisesRegex(ValueError, 'aux_merkle_root'):
+            ltc_merged.verify_merged_coinbase_commitment(
+                make_share(3601, 0), Tracker(), Net())
+        # Short header must not be skipped by the single-chain fast path.
+        with self.assertRaisesRegex(ValueError, 'header too short'):
+            ltc_merged.verify_merged_coinbase_commitment(
+                make_share(3601, root, bytes(hdr)[:79]), Tracker(), Net())
+
+    def test_v36_short_chain_does_not_parse_mm_before_depth_check(self):
+        from types import SimpleNamespace
+
+        class Net:
+            REAL_CHAIN_LENGTH = 8640
+            CHAIN_LENGTH = 8640
+
+        class Tracker:
+            items = {}
+            net = Net()
+
+            def get_height(self, h):
+                return 0
+
+        hdr = bytearray(80)
+        hdr[0:4] = (0x620004).to_bytes(4, 'little')
+        info = [{'chain_id': 98, 'block_header': bytes(hdr)}]
+        # V36 on a short/missing chain: c2pool returns before parsing mm_data.
+        sh36 = SimpleNamespace(
+            VERSION=36, share_info={'merged_coinbase_info': info},
+            share_data={'coinbase': b'\x01\x64/P2Pool/', 'previous_share_hash': 123})
+        self.assertIsNone(ltc_merged.verify_merged_coinbase_commitment(
+            sh36, Tracker(), Net()))
+        # V3601 enforces the aux commitment at any depth, marker required.
+        sh3601 = SimpleNamespace(
+            VERSION=3601, share_info={'merged_coinbase_info': info},
+            share_data={'coinbase': b'\x01\x64/P2Pool/', 'previous_share_hash': 123})
+        with self.assertRaisesRegex(ValueError, 'no mm_data marker'):
+            ltc_merged.verify_merged_coinbase_commitment(sh3601, Tracker(), Net())
+
+
 if __name__ == '__main__':
     unittest.main()

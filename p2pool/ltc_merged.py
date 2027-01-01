@@ -654,21 +654,37 @@ def verify_merged_coinbase_commitment(share, tracker, net):
                 raise ValueError('coinbase has the shape of an unmarked merged commitment')
         return
 
-    mm_pos = coinbase.find(marker)
-    if mm_pos < 0:
-        raise ValueError('merged_coinbase_info present but no mm_data marker in coinbase')
-    mm = coinbase[mm_pos + 4:]
-    if len(mm) < 40:
-        raise ValueError('mm_data too short in coinbase')
-    aux_root = pack.IntType(256, 'big').unpack(mm[:32])
-    aux_size = pack.IntType(32).unpack(mm[32:36])
+    aux_root = None
+    aux_size = None
 
+    def _parse_mm():
+        nonlocal aux_root, aux_size
+        mm_pos = coinbase.find(marker)
+        if mm_pos < 0:
+            raise ValueError('merged_coinbase_info present but no mm_data marker in coinbase')
+        mm = coinbase[mm_pos + 4:]
+        if len(mm) < 40:
+            raise ValueError('mm_data too short in coinbase')
+        aux_root = pack.IntType(256, 'big').unpack(mm[:32])
+        aux_size = pack.IntType(32).unpack(mm[32:36])
+
+    # 3601 shares: the AuxPoW commitment is enforced at any chain depth
+    # (c2pool merged_aux_commitment_problem). V36 shares only reach the
+    # parsing/rebuild logic once the chain has enough history.
     if share.VERSION >= VERSION_V3601:
+        _parse_mm()
         why = check_merged_aux_commitment(
             [(i['chain_id'], i['block_header']) for i in info_list],
             aux_root, aux_size)
         if why:
             raise ValueError('merged aux commitment: ' + why)
+        if len(info_list) == 1 and aux_size == 1:
+            hdr = info_list[0]['block_header']
+            if len(hdr) < 80:
+                raise ValueError('merged block header too short')
+            if bitcoin_data.hash256(hdr[:80]) != aux_root:
+                raise ValueError('merged block hash != aux_merkle_root for chain %d'
+                                 % info_list[0]['chain_id'])
 
     prev = share.share_data.get('previous_share_hash')
     if prev is None or prev not in tracker.items:
@@ -677,12 +693,15 @@ def verify_merged_coinbase_commitment(share, tracker, net):
     if height < net.REAL_CHAIN_LENGTH:
         return
 
+    if aux_root is None:
+        _parse_mm()
+
     for info in info_list:
         cid = info['chain_id']
         hdr = info['block_header']
         if len(hdr) < 80:
             raise ValueError('merged block header too short')
-        block_hash = bitcoin_data.hash256(hdr)
+        block_hash = bitcoin_data.hash256(hdr[:80])
         if aux_size == 1 and block_hash != aux_root:
             raise ValueError('merged block hash != aux_merkle_root for chain %d' % cid)
         hdr_chain = int.from_bytes(hdr[:4], 'little') >> 16
