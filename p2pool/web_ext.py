@@ -588,7 +588,7 @@ def install(web_root, new_root, node, wb, start_time, get_current_txouts, get_lo
             version=p2pool.__version__,
             network=getattr(node.net, 'NAME', ''),
             external_host=os.environ.get('P2POOL_EXTERNAL_HOST') or None,
-            external_ip=getattr(node, 'advertise_ip', None) or '0.0.0.0',
+            external_ip='',
             worker_port=wp,
         )
 
@@ -732,7 +732,7 @@ def install(web_root, new_root, node, wb, start_time, get_current_txouts, get_lo
         out = dict(merged_chains=chains, current_merged_payouts={})
         if mw is not None:
             try:
-                chains = [dict(chainid=cid) for cid in mw.value.keys()]
+                chains = [dict(chainid=98)] if 98 in mw.value else []
                 e = mw.value.get(98)
                 tpl = e.get('template') if e else None
                 if tpl:
@@ -848,6 +848,8 @@ def install(web_root, new_root, node, wb, start_time, get_current_txouts, get_lo
         out = []
         if mw is not None:
             for cid, e in mw.value.items():
+                if cid != 98:
+                    continue
                 out.append(dict(chainid=cid, name=e.get('merged_net_name'), symbol=e.get('merged_net_symbol'),
                                 connected=True, peers=0, blocks_found=0))
         return out
@@ -900,11 +902,11 @@ def install(web_root, new_root, node, wb, start_time, get_current_txouts, get_lo
     web_root.putChild(b'sync_status', WebInterface(sync_status))
     web_root.putChild(b'best_share', WebInterface(best_share))
     web_root.putChild(b'luck_stats', WebInterface(luck_stats))
-    web_root.putChild(b'peer_list', WebInterface(peer_list))
+    # security-hardening: disabled public endpoint peer_list
     web_root.putChild(b'node_info', WebInterface(node_info))
     web_root.putChild(b'version_signaling', WebInterface(version_signaling))
     web_root.putChild(b'v36_status', WebInterface(v36_status))
-    web_root.putChild(b'ban_stats', WebInterface(ban_stats))
+    # security-hardening: disabled public endpoint ban_stats
     web_root.putChild(b'connected_miners', WebInterface(connected_miners))
     web_root.putChild(b'stratum_stats', WebInterface(stratum_stats))
     web_root.putChild(b'stratum_security', WebInterface(stratum_security))
@@ -912,11 +914,11 @@ def install(web_root, new_root, node, wb, start_time, get_current_txouts, get_lo
     web_root.putChild(b'miner_payouts', WebInterface(miner_payouts))
     web_root.putChild(b'merged_miner_payouts', WebInterface(merged_miner_payouts))
     web_root.putChild(b'current_merged_payouts', WebInterface(current_merged_payouts))
-    web_root.putChild(b'merged_stats', WebInterface(merged_stats))
+    # security-hardening: disabled public endpoint merged_stats
     web_root.putChild(b'recent_merged_blocks', WebInterface(merged_blocks))
     web_root.putChild(b'discovered_merged_blocks', WebInterface(lambda: []))
-    web_root.putChild(b'broadcaster_status', WebInterface(broadcaster_status))
-    web_root.putChild(b'merged_broadcaster_status', WebInterface(merged_broadcaster_status))
+    # security-hardening: disabled public endpoint broadcaster_status
+    # security-hardening: disabled public endpoint merged_broadcaster_status
     new_root.putChild(b'currency_info', WebInterface(currency_info_rich))
     sc_root = resource.Resource()
     web_root.putChild(b'sharechain', sc_root)
@@ -957,6 +959,10 @@ def install(web_root, new_root, node, wb, start_time, get_current_txouts, get_lo
     class StreamResource(resource.Resource):
         isLeaf = True
         def render_GET(self, request):
+            if len(sse_clients) >= 50:
+                request.setResponseCode(503)
+                request.setHeader(b'Content-Type', b'text/plain')
+                return b'busy'
             request.setHeader(b'Content-Type', b'text/event-stream')
             request.setHeader(b'Cache-Control', b'no-cache')
             request.setHeader(b'Access-Control-Allow-Origin', b'*')

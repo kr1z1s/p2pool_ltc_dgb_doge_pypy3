@@ -516,6 +516,8 @@ class WorkerBridge(worker_interface.WorkerBridge):
                 else:
                     print('[MERGED] invalid DOGE payout address %r for %r; auto-converting parent key' % (
                         merged_addr, user))
+            if len(self._merged_by_user) > 10000:
+                self._merged_by_user.clear()
             self._merged_by_user[user] = maddrs
             if not maddrs:
                 try:
@@ -531,8 +533,12 @@ class WorkerBridge(worker_interface.WorkerBridge):
                         warning = 'адрес на M: укажите адрес Dogecoin, LTC_ADDRESS,DOGE_ADDRESS'
                     else:
                         warning = 'адрес на P2SH: укажите адрес Dogecoin, %s_ADDRESS,DOGE_ADDRESS' % (sym.upper() or 'COIN')
+                    if len(self.payout_warnings) > 1000:
+                        self.payout_warnings.clear()
                     self.payout_warnings[user] = warning
                     if user not in self._doge_m_warned_users:
+                        if len(self._doge_m_warned_users) > 10000:
+                            self._doge_m_warned_users.clear()
                         self._doge_m_warned_users.add(user)
                         print('[MERGED] WARNING: %s (%s)' % (warning, user))
             else:
@@ -807,6 +813,8 @@ class WorkerBridge(worker_interface.WorkerBridge):
                 print_throttle = time.time()
 
         #need this for stats
+        if len(self.last_work_shares.value) > 20000:
+            self.last_work_shares.value.clear()
         self.last_work_shares.value[address] = share_info['bits']
         
         ba = dict(
